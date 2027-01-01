@@ -1,11 +1,11 @@
 /**
- * [INPUT]: 依赖 recharts、antd Card/Empty/Spin/Typography、@/lib/constants、@/lib/format 与 @/types/analytics。
+ * [INPUT]: 依赖 recharts、antd Card/Empty/Segmented/Spin/Typography、@/lib/constants、@/lib/format 与 @/types/analytics。
  * [OUTPUT]: 导出 24 小时调用与 Token 堆叠柱状图组件 ModelHourlyChart。
- * [POS]: 模型统计页核心可视化模块，按小时堆叠展示 6 类模型调用量并在 Tooltip 呈现各类型分布与成功率。
+ * [POS]: 模型统计页核心可视化模块，按小时展示调用、Token 或缓存分布，悬浮提示包含预估费用和缓存节省金额。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { Card, Empty, Spin, Typography } from 'antd'
-import { useMemo } from 'react'
+import { Card, Empty, Segmented, Spin, Typography } from 'antd'
+import { useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -17,30 +17,28 @@ import {
   YAxis,
 } from 'recharts'
 import { MODEL_JOB_TYPE_META, MODEL_JOB_TYPE_ORDER } from '@/lib/constants'
-import { formatDateTime, formatOptionalPercent } from '@/lib/format'
-import type { ModelInvocationHourlyDto, ModelJobType } from '@/types/analytics'
+import { formatBeijingDateTime, formatOptionalCny, formatOptionalPercent } from '@/lib/format'
+import type { ModelInvocationHourlyDto, ModelStatsRow } from '@/types/analytics'
 
 type ModelHourlyChartProps = {
-  hourly: ModelInvocationHourlyDto[]
-  totalCalls: number
+  hourly: HourlyRow[]
   timezone?: string
   startAt?: string
   endAt?: string
-  tokens: boolean
   loading: boolean
 }
 
-type FlattenedHourlyRow = ModelInvocationHourlyDto & Record<ModelJobType, number>
+type HourlyRow = ModelStatsRow<ModelInvocationHourlyDto>
+type Metric = 'calls' | 'tokens' | 'cache'
 
 type CustomTooltipProps = {
-  tokens: boolean
   active?: boolean
   payload?: ReadonlyArray<{
-    payload?: FlattenedHourlyRow
+    payload?: HourlyRow
   }>
 }
 
-function HourlyTooltip({ active, payload, tokens }: CustomTooltipProps) {
+function HourlyTooltip({ active, payload }: CustomTooltipProps) {
   const row = payload?.[0]?.payload
   if (!active || !row) return null
 
@@ -60,60 +58,21 @@ function HourlyTooltip({ active, payload, tokens }: CustomTooltipProps) {
       </div>
 
       <div style={{ display: 'grid', gap: 5, fontSize: 13 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
-          <span style={{ color: 'var(--bita-text-secondary)' }}>{tokens ? '该小时总消耗' : '该小时总调用'}</span>
-          <strong>{row.total.toLocaleString()} {tokens ? 'Token' : '次'}</strong>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
-          <span style={{ color: 'var(--bita-text-secondary)' }}>调用成功率</span>
-          <strong>
-            {formatOptionalPercent(row.successRate)}
-            {row.total > 0 ? `（${row.succeeded}/${row.total}）` : ''}
-          </strong>
-        </div>
-
-        <div
-          style={{
-            borderTop: '1px dashed var(--bita-border)',
-            marginTop: 4,
-            paddingTop: 6,
-            display: 'grid',
-            gap: 4,
-          }}
-        >
-          {MODEL_JOB_TYPE_ORDER.map((jobType) => {
-            const meta = MODEL_JOB_TYPE_META[jobType]
-            const count = row.byType[jobType] ?? 0
-            return (
-              <div
-                key={jobType}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 16,
-                  color: count > 0 ? 'var(--bita-text)' : 'var(--bita-text-secondary)',
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <span
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      backgroundColor: meta.color,
-                      display: 'inline-block',
-                      flexShrink: 0,
-                    }}
-                  />
-                  {meta.label}
-                </span>
-                <strong style={{ fontWeight: count > 0 ? 600 : 400 }}>{count.toLocaleString()} {tokens ? 'Token' : '次'}</strong>
-              </div>
-            )
-          })}
-        </div>
+        {[
+          ['调用次数', row.total.toLocaleString()],
+          ['成功率', formatOptionalPercent(row.successRate)],
+          ['总 Token', row.tokens.total.toLocaleString()],
+          ['缓存命中 Token', row.tokens.cacheHitTokens.toLocaleString()],
+          ['缓存未命中 Token', row.tokens.cacheMissTokens.toLocaleString()],
+          ['缓存命中率', formatOptionalPercent(row.tokens.cacheHitRate)],
+          ['预估费用', formatOptionalCny(row.tokens.estimatedCostCny)],
+          ['缓存已省', formatOptionalCny(row.tokens.cacheSavedCny)],
+        ].map(([label, value]) => (
+          <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+            <Typography.Text type="secondary">{label}</Typography.Text>
+            <strong>{value}</strong>
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -121,50 +80,57 @@ function HourlyTooltip({ active, payload, tokens }: CustomTooltipProps) {
 
 export default function ModelHourlyChart({
   hourly,
-  totalCalls,
   timezone = 'Asia/Shanghai',
   startAt,
   endAt,
-  tokens,
   loading,
 }: ModelHourlyChartProps) {
-  const chartData = useMemo<FlattenedHourlyRow[]>(
-    () =>
-      hourly.map((item) => ({
-        ...item,
-        recipe_generate: item.byType.recipe_generate ?? 0,
-        recipe_nutrition: item.byType.recipe_nutrition ?? 0,
-        meal_image_analysis: item.byType.meal_image_analysis ?? 0,
-        meal_edit: item.byType.meal_edit ?? 0,
-        recipe_triage: item.byType.recipe_triage ?? 0,
-        plating_recognition: item.byType.plating_recognition ?? 0,
-      })),
-    [hourly],
-  )
-
-  const hasData = chartData.length > 0 && totalCalls > 0
+  const [metric, setMetric] = useState<Metric>('calls')
+  const series = metric === 'cache'
+    ? [
+        { key: 'tokens.cacheHitTokens', label: '命中 Token', color: 'var(--bita-primary)' },
+        { key: 'tokens.cacheMissTokens', label: '未命中 Token', color: '#d97706' },
+      ]
+    : MODEL_JOB_TYPE_ORDER.map((type) => ({
+        key: `${metric === 'tokens' ? 'tokens.' : ''}byType.${type}`,
+        ...MODEL_JOB_TYPE_META[type],
+      }))
+  const hasData = hourly.some(({ total, tokens }) => {
+    if (metric === 'cache') return tokens.cacheHitRate !== null
+    return (metric === 'calls' ? total : tokens.total) > 0
+  })
 
   return (
     <Card
-      title={tokens ? '24 小时 Token 消耗分布' : '24 小时模型调用分布'}
+      title="24 小时分布"
       extra={
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {startAt && endAt
-            ? `${formatDateTime(startAt)} ~ ${formatDateTime(endAt)}（${timezone}）`
-            : `统计时区：${timezone}`}
-        </Typography.Text>
+        <Segmented<Metric>
+          size="small"
+          value={metric}
+          onChange={setMetric}
+          options={[
+            { label: '调用次数', value: 'calls' },
+            { label: 'Token 消耗', value: 'tokens' },
+            { label: '缓存命中分布', value: 'cache' },
+          ]}
+        />
       }
       style={{ borderColor: 'var(--bita-border)' }}
     >
       <Spin spinning={loading}>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {startAt && endAt
+            ? `${formatBeijingDateTime(startAt)} ~ ${formatBeijingDateTime(endAt)}（${timezone}）`
+            : `统计时区：${timezone}`}
+        </Typography.Text>
         {!hasData ? (
           <div style={{ padding: '48px 0' }}>
-            <Empty description={tokens ? '当前筛选条件下暂无 Token 消耗' : '当前筛选条件下暂无模型调用记录'} />
+            <Empty description={metric === 'cache' ? '当前区间暂无缓存数据' : metric === 'tokens' ? '当前区间暂无 Token 消耗' : '当前区间暂无调用'} />
           </div>
         ) : (
           <div style={{ width: '100%', height: 340 }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 10, right: 20, left: 0, bottom: 4 }}>
+              <BarChart data={hourly} margin={{ top: 10, right: 20, left: 0, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e9ede8" vertical={false} />
                 <XAxis
                   dataKey="label"
@@ -178,23 +144,13 @@ export default function ModelHourlyChart({
                   tick={{ fontSize: 12, fill: '#5c6b62' }}
                   axisLine={false}
                   tickLine={false}
-                  width={44}
+                  width={80}
                 />
-                <Tooltip content={<HourlyTooltip tokens={tokens} />} cursor={{ fill: 'rgba(47, 111, 78, 0.06)' }} />
+                <Tooltip content={<HourlyTooltip />} cursor={{ fill: 'rgba(47, 111, 78, 0.06)' }} />
                 <Legend wrapperStyle={{ fontSize: 13, paddingTop: 10 }} />
-                {MODEL_JOB_TYPE_ORDER.map((jobType) => {
-                  const meta = MODEL_JOB_TYPE_META[jobType]
-                  return (
-                    <Bar
-                      key={jobType}
-                      dataKey={jobType}
-                      name={meta.label}
-                      stackId="calls"
-                      fill={meta.color}
-                      maxBarSize={28}
-                    />
-                  )
-                })}
+                {series.map(({ key, label, color }) => (
+                  <Bar key={key} dataKey={key} name={label} stackId={metric} fill={color} maxBarSize={28} />
+                ))}
               </BarChart>
             </ResponsiveContainer>
           </div>

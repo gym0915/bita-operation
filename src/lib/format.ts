@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 无外部运行期依赖。
- * [OUTPUT]: 导出文件体积、百分比（含空值占位）、日期时间、北京时间输入转换与上海自然月偏移纯函数。
+ * [OUTPUT]: 导出文件体积、百分比与人民币金额（含空值占位）、日期时间、北京时间输入转换与上海自然月偏移纯函数。
  * [POS]: 供摆盘管理、用户分析、模型统计与营销管理页面复用的纯格式化工具模块。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,6 +22,14 @@ export function formatOptionalPercent(rate: number | null | undefined): string {
     return '—'
   }
   return `${(rate * 100).toFixed(1)}%`
+}
+
+export function formatOptionalCny(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return `¥${value.toLocaleString('zh-CN', {
+    minimumFractionDigits: value > 0 && value < 0.01 ? 4 : 2,
+    maximumFractionDigits: 4,
+  })}`
 }
 
 export function formatDateTime(iso: string | null | undefined): string {

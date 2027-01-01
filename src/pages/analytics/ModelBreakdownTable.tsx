@@ -1,38 +1,28 @@
 /**
- * [INPUT]: 依赖 antd Card/Segmented/Table/Tag/Typography、@/lib/constants、@/lib/format 与 @/types/analytics。
+ * [INPUT]: 依赖 antd Card/Segmented/Space/Table/Tag/Typography、@/lib/constants、@/lib/format 与 @/types/analytics。
  * [OUTPUT]: 导出调用与 Token 时段明细表组件 ModelBreakdownTable。
- * [POS]: 模型统计页下方明细区，支持在「按饮食时段（6 档）」与「按小时（24 行）」维度间切换查看各类型分布与成功率。
+ * [POS]: 按饮食时段或小时展示调用、Token、预估费用和缓存概览，或按模型类型拆解调用量和 Token。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Card, Segmented, Space, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useMemo, useState } from 'react'
 import { MODEL_JOB_TYPE_META, MODEL_JOB_TYPE_ORDER } from '@/lib/constants'
-import { formatOptionalPercent, formatPercent } from '@/lib/format'
+import { formatOptionalCny, formatOptionalPercent, formatPercent } from '@/lib/format'
 import type {
   ModelInvocationHourlyDto,
   ModelInvocationPeriodDto,
-  ModelJobTypeCounts,
+  ModelStatsRow,
 } from '@/types/analytics'
 
 type BreakdownViewMode = 'periods' | 'hourly'
 
-type BreakdownRow = {
-  rowKey: string
-  label: string
-  rangeLabel: string
-  total: number
-  ratio: number
-  succeeded: number
-  failed: number
-  successRate: number | null
-  byType: ModelJobTypeCounts
-}
+type BreakdownRow = ModelStatsRow<ModelInvocationHourlyDto> | ModelStatsRow<ModelInvocationPeriodDto>
+type DetailView = 'overview' | 'byType'
 
 type ModelBreakdownTableProps = {
-  periods: ModelInvocationPeriodDto[]
-  hourly: ModelInvocationHourlyDto[]
-  tokens: boolean
+  periods: ModelStatsRow<ModelInvocationPeriodDto>[]
+  hourly: ModelStatsRow<ModelInvocationHourlyDto>[]
   loading: boolean
 }
 
@@ -66,37 +56,12 @@ function renderSuccessRateCell(rate: number | null) {
 export default function ModelBreakdownTable({
   periods,
   hourly,
-  tokens,
   loading,
 }: ModelBreakdownTableProps) {
   const [viewMode, setViewMode] = useState<BreakdownViewMode>('periods')
 
-  const dataSource = useMemo<BreakdownRow[]>(() => {
-    if (viewMode === 'periods') {
-      return periods.map((item) => ({
-        rowKey: `period-${item.key}`,
-        label: item.label,
-        rangeLabel: item.rangeLabel,
-        total: item.total,
-        ratio: item.ratio,
-        succeeded: item.succeeded,
-        failed: item.failed,
-        successRate: item.successRate,
-        byType: item.byType,
-      }))
-    }
-    return hourly.map((item) => ({
-      rowKey: `hour-${item.hour}`,
-      label: item.label,
-      rangeLabel: item.rangeLabel,
-      total: item.total,
-      ratio: item.ratio,
-      succeeded: item.succeeded,
-      failed: item.failed,
-      successRate: item.successRate,
-      byType: item.byType,
-    }))
-  }, [hourly, periods, viewMode])
+  const [detailView, setDetailView] = useState<DetailView>('overview')
+  const dataSource = viewMode === 'periods' ? periods : hourly
 
   const columns = useMemo<ColumnsType<BreakdownRow>>(() => {
     const typeColumns: ColumnsType<BreakdownRow> = MODEL_JOB_TYPE_ORDER.map((jobType) => {
@@ -120,71 +85,100 @@ export default function ModelBreakdownTable({
         key: jobType,
         width: 120,
         align: 'right',
-        render: (_, record) => renderCountCell(record.byType[jobType] ?? 0),
+        render: (_, record) => (
+          <Space direction="vertical" size={0}>
+            {renderCountCell(record.byType[jobType], true)}
+            {renderCountCell(record.tokens.byType[jobType])}
+          </Space>
+        ),
       }
     })
 
-    return [
-      {
-        title: '时间段',
-        dataIndex: 'label',
-        key: 'timeBucket',
-        width: 170,
-        fixed: 'left',
-        render: (_, record) =>
-          viewMode === 'periods' ? (
-            <Space direction="vertical" size={0}>
-              <Typography.Text strong>{record.label}</Typography.Text>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {record.rangeLabel}
-              </Typography.Text>
-            </Space>
-          ) : (
-            <Typography.Text strong style={{ fontVariantNumeric: 'tabular-nums' }}>
-              {record.rangeLabel || record.label}
+    const timeColumn: ColumnsType<BreakdownRow>[number] = {
+      title: detailView === 'overview' ? '时间段' : '时间段（调用数 / Token）',
+      dataIndex: 'label',
+      key: 'timeBucket',
+      width: 170,
+      fixed: 'left',
+      render: (_, record) =>
+        viewMode === 'periods' ? (
+          <Space direction="vertical" size={0}>
+            <Typography.Text strong>{record.label}</Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {record.rangeLabel}
             </Typography.Text>
-          ),
-      },
-      {
-        title: tokens ? '总 Token' : '总调用数',
-        dataIndex: 'total',
-        key: 'total',
-        width: 100,
-        align: 'right',
-        render: (value: number) => renderCountCell(value, true),
-      },
-      {
-        title: '占比',
-        dataIndex: 'ratio',
-        key: 'ratio',
-        width: 90,
-        align: 'right',
-        render: (value: number) => (
-          <Typography.Text
-            type={value > 0 ? undefined : 'secondary'}
-            style={{ fontVariantNumeric: 'tabular-nums' }}
-          >
-            {formatPercent(value)}
+          </Space>
+        ) : (
+          <Typography.Text strong style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {record.rangeLabel || record.label}
           </Typography.Text>
         ),
-      },
-      ...typeColumns,
+    }
+    if (detailView === 'byType') return [timeColumn, ...typeColumns]
+
+    return [
+      timeColumn,
       {
-        title: '调用成功率',
-        dataIndex: 'successRate',
-        key: 'successRate',
-        width: 100,
+        title: '调用数（占比）',
+        key: 'total',
         align: 'right',
-        render: (value: number | null) => renderSuccessRateCell(value),
+        render: (_, row) => (
+          <Space size={4}>
+            {renderCountCell(row.total, true)}
+            <Typography.Text type="secondary">({formatPercent(row.ratio)})</Typography.Text>
+          </Space>
+        ),
+      },
+      {
+        title: '成功率',
+        dataIndex: 'successRate',
+        align: 'right',
+        render: renderSuccessRateCell,
+      },
+      {
+        title: '总 Token',
+        key: 'tokens',
+        align: 'right',
+        render: (_, row) => renderCountCell(row.tokens.total, true),
+      },
+      {
+        title: '预估费用',
+        dataIndex: ['tokens', 'estimatedCostCny'],
+        align: 'right',
+        render: formatOptionalCny,
+      },
+      {
+        title: '缓存命中',
+        key: 'cacheHitTokens',
+        align: 'right',
+        render: (_, row) => renderCountCell(row.tokens.cacheHitTokens),
+      },
+      {
+        title: '缓存未命中',
+        key: 'cacheMissTokens',
+        align: 'right',
+        render: (_, row) => renderCountCell(row.tokens.cacheMissTokens),
+      },
+      {
+        title: '缓存命中率',
+        key: 'cacheHitRate',
+        align: 'right',
+        render: (_, row) => formatOptionalPercent(row.tokens.cacheHitRate),
       },
     ]
-  }, [viewMode, tokens])
+  }, [viewMode, detailView])
 
   return (
-    <Card
-      title={tokens ? '时段 Token 消耗明细' : '时段调用明细'}
-      style={{ borderColor: 'var(--bita-border)' }}
-      extra={
+    <Card title="时段明细" style={{ borderColor: 'var(--bita-border)' }}>
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Segmented<DetailView>
+          value={detailView}
+          onChange={setDetailView}
+          options={[
+            { label: '概览视图', value: 'overview' },
+            { label: '按模型类型拆解', value: 'byType' },
+          ]}
+        />
         <Segmented<BreakdownViewMode>
           value={viewMode}
           onChange={setViewMode}
@@ -193,16 +187,15 @@ export default function ModelBreakdownTable({
             { label: '按小时（24 行）', value: 'hourly' },
           ]}
         />
-      }
-    >
+      </Space>
       <Table<BreakdownRow>
-        rowKey="rowKey"
+        rowKey={(row) => 'hour' in row ? `hour-${row.hour}` : `period-${row.key}`}
         columns={columns}
         dataSource={dataSource}
         loading={loading}
         pagination={false}
         size="middle"
-        scroll={{ x: 1180 }}
+        scroll={{ x: detailView === 'overview' ? 1000 : 890 }}
       />
     </Card>
   )
