@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 antd Alert/Button/Card/Segmented/Select/Space/Typography、@tanstack/react-query、@/api/analytics、@/lib/constants 与同目录子组件。
  * [OUTPUT]: 导出模型统计主页面组件 ModelAnalyticsPage。
- * [POS]: 路由 /analytics/models 的页面容器，切换调用次数与 Token 消耗，整合多维筛选工具栏、4 卡实时概览、24 小时堆叠柱状图与 6 档/24 行明细表。
+ * [POS]: 路由 /analytics/models 的页面容器，汇合调用、Token 与缓存数据，整合多维筛选工具栏、4 卡实时概览、24 小时堆叠柱状图与 6 档/24 行明细表。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { ReloadOutlined } from '@ant-design/icons'
@@ -31,7 +31,6 @@ const JOB_TYPE_SELECT_OPTIONS = MODEL_JOB_TYPE_ORDER.map((jobType) => ({
 }))
 
 export default function ModelAnalyticsPage() {
-  const [metric, setMetric] = useState<'calls' | 'tokens'>('calls')
   const [range, setRange] = useState<ModelInvocationRange>('7d')
   const [status, setStatus] = useState<ModelInvocationStatusFilter>('all')
   const [jobTypes, setJobTypes] = useState<ModelJobType[]>([])
@@ -43,13 +42,14 @@ export default function ModelAnalyticsPage() {
   })
 
   const data = analyticsQuery.data
-  const tokens = metric === 'tokens' ? data?.tokens : undefined
-  const hourly = tokens
-    ? tokens.hourly.map((row, i) => ({ ...row, successRate: data?.hourly[i]?.successRate ?? null }))
-    : data?.hourly ?? []
-  const periods = tokens
-    ? tokens.periods.map((row, i) => ({ ...row, successRate: data?.periods[i]?.successRate ?? null }))
-    : data?.periods ?? []
+  const hourly = data?.hourly.map((row, index) => ({
+    ...row,
+    tokens: data.tokens.hourly[index],
+  })) ?? []
+  const periods = data?.periods.map((row, index) => ({
+    ...row,
+    tokens: data.tokens.periods[index],
+  })) ?? []
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
@@ -68,14 +68,6 @@ export default function ModelAnalyticsPage() {
           }}
         >
           <Space wrap size={16}>
-            <Segmented<'calls' | 'tokens'>
-              value={metric}
-              onChange={setMetric}
-              options={[
-                { label: '调用次数', value: 'calls' },
-                { label: 'Token 消耗', value: 'tokens', disabled: !data?.tokens },
-              ]}
-            />
             <Space size={8}>
               <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                 日期范围
@@ -148,12 +140,10 @@ export default function ModelAnalyticsPage() {
         />
       )}
 
-      <ModelStatsCards tokens={tokens?.summary} summary={data?.summary} loading={analyticsQuery.isFetching} />
+      <ModelStatsCards tokens={data?.tokens.summary} summary={data?.summary} loading={analyticsQuery.isFetching} />
 
       <ModelHourlyChart
         hourly={hourly}
-        tokens={!!tokens}
-        totalCalls={tokens?.summary.totalTokens ?? data?.summary.totalCalls ?? 0}
         timezone={data?.timezone}
         startAt={data?.startAt}
         endAt={data?.endAt}
@@ -163,7 +153,6 @@ export default function ModelAnalyticsPage() {
       <ModelBreakdownTable
         periods={periods}
         hourly={hourly}
-        tokens={!!tokens}
         loading={analyticsQuery.isFetching}
       />
     </Space>

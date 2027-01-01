@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 无外部运行期依赖。
- * [OUTPUT]: 导出模型调用与 Token 统计查询参数枚举与后端 /api/admin/v1/analytics/model-invocations 响应 DTO 类型。
+ * [OUTPUT]: 导出模型调用、Token 与缓存统计查询参数枚举与后端 /api/admin/v1/analytics/model-invocations 响应 DTO 类型。
  * [POS]: 模型调用统计域的前端类型契约单一真相源，与后端实时聚合响应结构严格对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -55,13 +55,22 @@ export type ModelInvocationPeriodDto = {
   byType: ModelJobTypeCounts
 }
 
+export type ModelTokenMetrics = {
+  inputTokens: number
+  outputTokens: number
+  reasoningTokens: number
+  cacheHitTokens: number
+  cacheMissTokens: number
+  cacheHitRate: number | null
+}
+
 export type ModelInvocationsResponseDto = {
-  timezone: 'Asia/Shanghai' | string
+  timezone: 'Asia/Shanghai'
   range: ModelInvocationRange
   startAt: string
   endAt: string
   tokens: {
-    summary: {
+    summary: ModelTokenMetrics & {
       totalTokens: number
       succeededTokens: number
       failedTokens: number
@@ -71,10 +80,14 @@ export type ModelInvocationsResponseDto = {
       topJobType: ModelJobType | null
       topJobTypeTokens: number
     }
-    hourly: Omit<ModelInvocationHourlyDto, 'successRate'>[]
-    periods: Omit<ModelInvocationPeriodDto, 'successRate'>[]
+    hourly: Array<Omit<ModelInvocationHourlyDto, 'successRate'> & ModelTokenMetrics>
+    periods: Array<Omit<ModelInvocationPeriodDto, 'successRate'> & ModelTokenMetrics>
   }
   summary: ModelInvocationSummaryDto
   hourly: ModelInvocationHourlyDto[]
   periods: ModelInvocationPeriodDto[]
+}
+
+export type ModelStatsRow<T extends ModelInvocationHourlyDto | ModelInvocationPeriodDto> = T & {
+  tokens: Omit<T, 'successRate'> & ModelTokenMetrics
 }
