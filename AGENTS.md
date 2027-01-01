@@ -3,7 +3,7 @@ stack: Vite 6 + React 19 + TypeScript 5 + Ant Design 5 + TanStack Query 5 + Reac
 directory:
   scripts/: 预发静态站点部署与首页检查
   public/: 静态站点图标资源
-  src/: 前端核心源码（6 个子目录：api/、components/、lib/、pages/、styles/、types/，含 pages/users/、pages/analytics/ 与 pages/plating/）
+  src/: 前端核心源码（6 个子目录：api/、components/、lib/、pages/、styles/、types/，含 pages/users/、pages/analytics/、pages/plating/ 与 pages/marketing/）
 config:
   .github/workflows/ci.yml: PR 与主分支的类型检查和构建
   package.json: 依赖清单与 dev/build/typecheck/preview 脚本入口

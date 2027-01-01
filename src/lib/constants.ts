@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖类型定义 @/types/admin、@/types/analytics 与 @/types/plating。
- * [OUTPUT]: 导出上传阈值、素盘与器物槽位配置、iOS vessels.json 属性选项表、状态映射、用户分析与模型统计常量。
+ * [INPUT]: 依赖类型定义 @/types/admin、@/types/analytics、@/types/marketing 与 @/types/plating。
+ * [OUTPUT]: 导出上传阈值、素盘与器物槽位配置、iOS vessels.json 属性选项表、状态映射、用户分析、模型统计与营销管理常量。
  * [POS]: 全局常量单一真相源，消除各页面散落的魔法数字与重复文案。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,15 @@ import type {
   ModelInvocationStatusFilter,
   ModelJobType,
 } from '@/types/analytics'
+import type {
+  MarketingActivationMode,
+  MarketingAudienceType,
+  MarketingCampaignStatus,
+  MarketingTriggerEvent,
+  MonthlyQuotaRuleDisplayStatus,
+  MonthlyQuotaTier,
+  VoucherEffectiveStatus,
+} from '@/types/marketing'
 import type {
   PlainPlateStatus,
   PlateThemeColorPair,
@@ -333,3 +342,134 @@ export const MODEL_INVOCATION_STATUS_OPTIONS: ReadonlyArray<{
   { value: 'succeeded', label: '仅成功' },
   { value: 'failed', label: '仅失败' },
 ]
+
+// ============================================================================
+// 营销管理（活动券与月度重置规则）枚举映射与常量
+// ============================================================================
+
+export const MARKETING_CAMPAIGN_STATUS_META: Record<
+  MarketingCampaignStatus,
+  { label: string; color: string }
+> = {
+  draft: { label: '草稿', color: 'default' },
+  published: { label: '进行中', color: 'success' },
+  paused: { label: '已暂停', color: 'warning' },
+  ended: { label: '已结束', color: 'default' },
+}
+
+export const MARKETING_CAMPAIGN_STATUS_FILTER_OPTIONS: ReadonlyArray<{
+  value: MarketingCampaignStatus | 'all'
+  label: string
+}> = [
+  { value: 'all', label: '全部' },
+  { value: 'draft', label: '草稿' },
+  { value: 'published', label: '进行中' },
+  { value: 'paused', label: '已暂停' },
+  { value: 'ended', label: '已结束' },
+]
+
+export const MARKETING_AUDIENCE_LABEL: Record<MarketingAudienceType, string> = {
+  new_user: '新客',
+  all: '全部用户',
+  returning: '回流用户',
+  specific_users: '指定用户',
+}
+
+export const MARKETING_TRIGGER_EVENT_LABEL: Record<MarketingTriggerEvent, string> = {
+  user_login:'登录成功',trial_started:'开始试用',first_paid:'首次付费',paid_renewal:'付费续订',
+  user_registered: '注册后自动发放',
+  first_meal_logged: '首次记食记后发放',
+  first_recipe_created: '首次创建食谱后发放',
+  manual_claim: '用户手动领取',
+  admin_grant: '管理员手动发放',
+}
+
+export const MARKETING_ACTIVATION_MODE_LABEL: Record<MarketingActivationMode, string> = {
+  auto_on_grant: '发放即激活',
+  auto_on_first_use: '首次用券激活',
+  manual_claim: '手动激活',
+}
+
+export const VOUCHER_EFFECTIVE_STATUS_META: Record<
+  VoucherEffectiveStatus,
+  { label: string; color: string }
+> = {
+  active: { label: '生效中', color: 'success' },
+  exhausted: { label: '已用完', color: 'default' },
+  expired: { label: '已过期', color: 'warning' },
+  revoked: { label: '已回收', color: 'error' },
+  pending_activation: { label: '待激活', color: 'processing' },
+}
+
+export const VOUCHER_STATUS_FILTER_OPTIONS: ReadonlyArray<{
+  value: VoucherEffectiveStatus | 'all'
+  label: string
+}> = [
+  { value: 'all', label: '全部状态' },
+  { value: 'active', label: '生效中' },
+  { value: 'exhausted', label: '已用完' },
+  { value: 'expired', label: '已过期' },
+  { value: 'revoked', label: '已回收' },
+  { value: 'pending_activation', label: '待激活' },
+]
+
+export const MONTHLY_QUOTA_TIER_META: Record<
+  MonthlyQuotaTier,
+  { label: string; shortLabel: string; tagColor: string; resetCycle: string; description: string }
+> = {
+  free: {
+    label: '免费用户月度额度',
+    shortLabel: '免费用户',
+    tagColor: 'green',
+    resetCycle: '每月 1 日 00:00（北京时间）重置',
+    description: '仅控制免费用户自然月基础额度；修改后于下月 1 日 00:00 生效，不影响当月已发放额度。',
+  },
+}
+
+export interface SystemEntitlementRuleMeta {
+  key: 'pro_trial' | 'pro_subscription'
+  title: string
+  tagLabel: string
+  tagColor: string
+  quotaUnits: number
+  quotaUnitLabel: string
+  resetCycle: string
+  description: string
+}
+
+export const SYSTEM_ENTITLEMENT_RULES: ReadonlyArray<SystemEntitlementRuleMeta> = [
+  {
+    key: 'pro_trial',
+    title: 'Pro 试用权益',
+    tagLabel: '系统规则',
+    tagColor: 'blue',
+    quotaUnits: 70,
+    quotaUnitLabel: '次 / 试用期',
+    resetCycle: '7 天试用期内一次性发放，跨自然月不重置',
+    description: '试用期间暂停消耗免费月包，未过期活动券可叠加使用；试用到期未转付费时自动恢复免费档。',
+  },
+  {
+    key: 'pro_subscription',
+    title: 'Pro 订阅权益',
+    tagLabel: '系统规则',
+    tagColor: 'purple',
+    quotaUnits: 300,
+    quotaUnitLabel: '次 / 订阅周期',
+    resetCycle: '月卡按续费周期 / 年卡按锚点日滚动 12 期（跨 1 日不重置）',
+    description: '独立于免费月度规则，覆盖月卡与年卡订阅；未过期活动券按先到期先扣（FEFO）叠加消耗。',
+  },
+]
+
+export const MONTHLY_RULE_DISPLAY_STATUS_META: Record<
+  MonthlyQuotaRuleDisplayStatus,
+  { label: string; color: string }
+> = {
+  scheduled: { label: '待生效', color: 'warning' },
+  active: { label: '当前生效', color: 'success' },
+  historical: { label: '历史生效', color: 'blue' },
+  cancelled: { label: '已撤销', color: 'default' },
+  superseded: { label: '已覆盖', color: 'default' },
+}
+
+export const CAMPAIGN_CODE_REGEX = /^[a-z0-9][a-z0-9_-]{1,63}$/
+export const DEFAULT_VOUCHERS_PAGE_SIZE = 20

@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 依赖 antd Layout/Menu、react-router-dom、@tanstack/react-query 与 @/api/auth。
  * [OUTPUT]: 导出受保护页面的统一框架组件 AdminLayout。
- * [POS]: 渲染左侧导航栏（用户管理 / 数据统计→模型统计 / 摆盘管理→素盘管理、器物管理）、顶栏管理员信息与退出登录动作。
+ * [POS]: 渲染左侧导航栏（用户管理 / 数据统计→模型统计 / 素材管理→器物素材 / 营销管理→活动运营、权益管理）、顶栏管理员信息与退出登录动作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {
   AppstoreOutlined,
   BarChartOutlined,
+  GiftOutlined,
   LogoutOutlined,
   TeamOutlined,
   UserOutlined,
@@ -24,6 +25,7 @@ const { Sider, Header, Content } = Layout
 
 const ANALYTICS_GROUP_KEY = '/analytics'
 const PLATING_GROUP_KEY = '/plating'
+const MARKETING_GROUP_KEY = '/marketing'
 
 const NAV_ITEMS: MenuProps['items'] = [
   {
@@ -45,15 +47,26 @@ const NAV_ITEMS: MenuProps['items'] = [
   {
     key: PLATING_GROUP_KEY,
     icon: <AppstoreOutlined />,
-    label: '摆盘管理',
+    label: '素材管理',
     children: [
       {
-        key: '/plating/plain-plates',
-        label: '素盘管理',
+        key: '/plating/assets',
+        label: '器物素材',
+      },
+    ],
+  },
+  {
+    key: MARKETING_GROUP_KEY,
+    icon: <GiftOutlined />,
+    label: '营销管理',
+    children: [
+      {
+        key: '/marketing/campaigns',
+        label: '活动运营',
       },
       {
-        key: '/plating/vessels',
-        label: '器物管理',
+        key: '/marketing/entitlements',
+        label: '权益管理',
       },
     ],
   },
@@ -62,14 +75,16 @@ const NAV_ITEMS: MenuProps['items'] = [
 const PAGE_TITLES: Record<string, string> = {
   '/users': '用户留存与列表',
   '/analytics/models': '模型调用统计',
-  '/plating/plain-plates': '素盘管理',
-  '/plating/vessels': '器物管理',
+  '/plating/assets': '器物素材',
+  '/marketing/campaigns': '活动运营',
+  '/marketing/entitlements': '权益管理',
 }
 
 function resolveActiveMenuKey(pathname: string): string {
   if (pathname.startsWith('/analytics')) return '/analytics/models'
-  if (pathname.startsWith('/plating/plain-plates')) return '/plating/plain-plates'
-  if (pathname.startsWith('/plating')) return '/plating/vessels'
+  if (pathname.startsWith('/plating')) return '/plating/assets'
+  if (pathname.startsWith('/marketing/entitlements')) return '/marketing/entitlements'
+  if (pathname.startsWith('/marketing')) return '/marketing/campaigns'
   return '/users'
 }
 
@@ -97,7 +112,11 @@ export default function AdminLayout() {
 
   const activeKey = resolveActiveMenuKey(location.pathname)
   const pageTitle = PAGE_TITLES[activeKey] ?? '运营后台'
-  const [openKeys, setOpenKeys] = useState<string[]>([ANALYTICS_GROUP_KEY, PLATING_GROUP_KEY])
+  const [openKeys, setOpenKeys] = useState<string[]>([
+    ANALYTICS_GROUP_KEY,
+    PLATING_GROUP_KEY,
+    MARKETING_GROUP_KEY,
+  ])
 
   // 刷新或直达分组子路由时确保对应分组菜单保持展开态
   useEffect(() => {
@@ -105,7 +124,9 @@ export default function AdminLayout() {
       ? ANALYTICS_GROUP_KEY
       : location.pathname.startsWith(PLATING_GROUP_KEY)
         ? PLATING_GROUP_KEY
-        : null
+        : location.pathname.startsWith(MARKETING_GROUP_KEY)
+          ? MARKETING_GROUP_KEY
+          : null
     if (targetGroup) {
       setOpenKeys((prev) => (prev.includes(targetGroup) ? prev : [...prev, targetGroup]))
     }
