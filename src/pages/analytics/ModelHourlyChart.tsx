@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 recharts、antd Card/Empty/Segmented/Spin/Typography、@/lib/constants、@/lib/format 与 @/types/analytics。
  * [OUTPUT]: 导出 24 小时调用与 Token 堆叠柱状图组件 ModelHourlyChart。
- * [POS]: 模型统计页核心可视化模块，按小时展示调用、Token 或缓存分布，共用完整明细提示。
+ * [POS]: 模型统计页核心可视化模块，按小时展示调用、Token 或缓存分布，悬浮提示包含预估费用和缓存节省金额。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Card, Empty, Segmented, Spin, Typography } from 'antd'
@@ -17,7 +17,7 @@ import {
   YAxis,
 } from 'recharts'
 import { MODEL_JOB_TYPE_META, MODEL_JOB_TYPE_ORDER } from '@/lib/constants'
-import { formatBeijingDateTime, formatOptionalPercent } from '@/lib/format'
+import { formatBeijingDateTime, formatOptionalCny, formatOptionalPercent } from '@/lib/format'
 import type { ModelInvocationHourlyDto, ModelStatsRow } from '@/types/analytics'
 
 type ModelHourlyChartProps = {
@@ -65,6 +65,8 @@ function HourlyTooltip({ active, payload }: CustomTooltipProps) {
           ['缓存命中 Token', row.tokens.cacheHitTokens.toLocaleString()],
           ['缓存未命中 Token', row.tokens.cacheMissTokens.toLocaleString()],
           ['缓存命中率', formatOptionalPercent(row.tokens.cacheHitRate)],
+          ['预估费用', formatOptionalCny(row.tokens.estimatedCostCny)],
+          ['缓存已省', formatOptionalCny(row.tokens.cacheSavedCny)],
         ].map(([label, value]) => (
           <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
             <Typography.Text type="secondary">{label}</Typography.Text>

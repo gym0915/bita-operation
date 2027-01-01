@@ -1,14 +1,14 @@
 /**
  * [INPUT]: 依赖 antd Card/Segmented/Space/Table/Tag/Typography、@/lib/constants、@/lib/format 与 @/types/analytics。
  * [OUTPUT]: 导出调用与 Token 时段明细表组件 ModelBreakdownTable。
- * [POS]: 按饮食时段或小时展示调用、Token 和缓存概览，或按模型类型拆解调用量和 Token。
+ * [POS]: 按饮食时段或小时展示调用、Token、预估费用和缓存概览，或按模型类型拆解调用量和 Token。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Card, Segmented, Space, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useMemo, useState } from 'react'
 import { MODEL_JOB_TYPE_META, MODEL_JOB_TYPE_ORDER } from '@/lib/constants'
-import { formatOptionalPercent, formatPercent } from '@/lib/format'
+import { formatOptionalCny, formatOptionalPercent, formatPercent } from '@/lib/format'
 import type {
   ModelInvocationHourlyDto,
   ModelInvocationPeriodDto,
@@ -142,6 +142,12 @@ export default function ModelBreakdownTable({
         render: (_, row) => renderCountCell(row.tokens.total, true),
       },
       {
+        title: '预估费用',
+        dataIndex: ['tokens', 'estimatedCostCny'],
+        align: 'right',
+        render: formatOptionalCny,
+      },
+      {
         title: '缓存命中',
         key: 'cacheHitTokens',
         align: 'right',
@@ -189,7 +195,7 @@ export default function ModelBreakdownTable({
         loading={loading}
         pagination={false}
         size="middle"
-        scroll={{ x: 890 }}
+        scroll={{ x: detailView === 'overview' ? 1000 : 890 }}
       />
     </Card>
   )
