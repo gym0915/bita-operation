@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 react lazy/Suspense、react-router-dom、antd Spin、@/components/AuthGuard、@/components/AdminLayout 与业务页面组件。
- * [OUTPUT]: 导出 SPA 路由表根组件 App（/login、/users、/analytics/models、/plating/plain-plates、/plating/vessels 及兼容重定向）。
+ * [OUTPUT]: 导出 SPA 路由表根组件 App（/login、/users、/analytics/models、/plating/assets、/marketing/campaigns、/marketing/entitlements 及兼容重定向）。
  * [POS]: 全站客户端路由拓扑中枢，按页面懒加载受保护业务路由并统一嵌套于 AuthGuard 与 AdminLayout 下。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,10 +11,11 @@ import AdminLayout from '@/components/AdminLayout'
 import AuthGuard from '@/components/AuthGuard'
 import LoginPage from '@/pages/LoginPage'
 
-const PlainPlatesPage = lazy(() => import('@/pages/plating/PlainPlatesPage'))
-const PlatingPage = lazy(() => import('@/pages/plating/PlatingPage'))
+const VesselAssetsPage = lazy(() => import('@/pages/plating/VesselAssetsPage'))
 const UsersPage = lazy(() => import('@/pages/users/UsersPage'))
 const ModelAnalyticsPage = lazy(() => import('@/pages/analytics/ModelAnalyticsPage'))
+const CampaignsPage = lazy(() => import('@/pages/marketing/CampaignsPage'))
+const EntitlementsPage = lazy(() => import('@/pages/marketing/EntitlementsPage'))
 
 function PageFallback() {
   return (
@@ -54,21 +55,41 @@ export default function App() {
             />
             <Route
               path="/plating"
-              element={<Navigate to="/plating/vessels" replace />}
+              element={<Navigate to="/plating/assets" replace />}
             />
             <Route
-              path="/plating/plain-plates"
+              path="/plating/assets"
               element={
                 <Suspense fallback={<PageFallback />}>
-                  <PlainPlatesPage />
+                  <VesselAssetsPage />
                 </Suspense>
               }
             />
             <Route
+              path="/plating/plain-plates"
+              element={<Navigate to="/plating/assets?tab=plain-plates" replace />}
+            />
+            <Route
               path="/plating/vessels"
+              element={<Navigate to="/plating/assets?tab=vessels" replace />}
+            />
+            <Route
+              path="/marketing"
+              element={<Navigate to="/marketing/campaigns" replace />}
+            />
+            <Route
+              path="/marketing/campaigns"
               element={
                 <Suspense fallback={<PageFallback />}>
-                  <PlatingPage />
+                  <CampaignsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/marketing/entitlements"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <EntitlementsPage />
                 </Suspense>
               }
             />
